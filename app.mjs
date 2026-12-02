@@ -1,6 +1,8 @@
 import { lessonImageName, lessons, pointsPerLesson } from "./lessons.mjs";
 import { backupFor, completionPrefix, mergeProgress, profileStorageKey, readBackup, readProfile, readResponses, readStoredProgress, responseIds, responseLimit, responsePrefix, storageKey, totalPoints, writeStoredProgress } from "./progress.mjs";
 
+import { entryPrefix, localMinute, pointsBook, readEntries } from "./points-book.mjs";
+
 import { extensions, phases, responseFields, units } from "./unterricht.mjs";
 import { scenarioPanel } from "./scenarios.mjs";
 
@@ -16,6 +18,8 @@ const filters = [["Alle Themen", 0], ["LF 6 · Produktion", 6], ["LF 7 · Logist
 const route = new URLSearchParams(location.search);
 const requestedField = Number(route.get("lf"));
 let activeField = filters.some(([, field]) => field === requestedField) ? requestedField : 0;
+const book = pointsBook(() => localStorage);
+let editingEntry = null;
 let completed = [];
 let profile = readProfile();
 let pendingProfile = false;
@@ -28,7 +32,7 @@ function warnBeforeLeaving(event) {
 }
 
 function updateLeaveWarning() {
-  if (pendingProfile || pendingProgress || pendingResponses.size) {
+  if (pendingProfile || pendingProgress || book.pending.size || pendingResponses.size) {
     window.addEventListener("beforeunload", warnBeforeLeaving);
   } else {
     window.removeEventListener("beforeunload", warnBeforeLeaving);
@@ -106,6 +110,7 @@ if (learningNav) {
 }
 
 function syncProgress() {
+  book.sync();
   const stored = readStoredProgress(localStorage);
   completed = mergeProgress(completed, stored.completed);
   if (stored.damaged) find("backup-status").textContent = "Ein Teil des gespeicherten Lernstands konnte nicht gelesen werden.";
@@ -131,7 +136,7 @@ function saveProgress(entries) {
 }
 
 window.addEventListener("storage", event => {
-  if (!event.newValue || (event.key !== storageKey && !event.key?.startsWith(completionPrefix))) return;
+  if (!event.newValue || (event.key !== storageKey && !event.key?.startsWith(completionPrefix) && !event.key?.startsWith(entryPrefix))) return;
   try {
     syncProgress();
     refresh();
@@ -204,7 +209,8 @@ function drawCards() {
 }
 
 function refresh() {
-  const points = totalPoints(completed);
+  const manual = [...book.entries.values()].filter(row => !row.deleted);
+  const points = totalPoints(completed) + manual.reduce((sum, row) => sum + row.points, 0);
   find("top-points").textContent = points + " EP";
   find("top-points").setAttribute("aria-label", "Lernprofil öffnen · " + points + " EP");
   find("profile-progress").max = lessons.length;
@@ -221,14 +227,24 @@ function refresh() {
     continueLink.textContent = completed.length === 0 ? "Lernpfad starten ↗" : next ? "Weiterlernen ↗" : "Themen wiederholen ↗";
   }
 
-  const rows = completed.slice().reverse().map(entry => {
+  const bookings = completed.map(entry => ({
+    when: localMinute(new Date(entry.at)), purpose: lessonById.get(entry.id).title, points: pointsPerLesson
+  })).concat(manual).sort((a, b) => b.when.localeCompare(a.when));
+  const rows = bookings.map(entry => {
     const row = element("li");
-    const time = element("time", dateFormat.format(new Date(entry.at)));
-    time.dateTime = entry.at;
-    row.append(element("strong", lessonById.get(entry.id).title), time, element("span", "+" + pointsPerLesson + " EP"));
+    const time = element("time", dateFormat.format(new Date(entry.when)));
+    time.dateTime = entry.when;
+    row.append(element("strong", entry.purpose), time, element("span", (entry.points > 0 ? "+" : "") + entry.points + " EP"));
+    if (entry.id) {
+      const button = element("button", "Bearbeiten");
+      button.type = "button";
+      button.setAttribute("aria-label", entry.purpose + " bearbeiten");
+      button.onclick = () => editEntry(entry);
+      row.append(button);
+    } else row.append(element("small", "Aufgabencheck"));
     return row;
   });
-  find("ledger").replaceChildren(...(rows.length ? rows : [element("li", "Deine bestandenen Aufgabenchecks erscheinen hier.")]));
+  find("ledger").replaceChildren(...(rows.length ? rows : [element("li", "Dein Punktebuch ist noch leer.")]));
   drawCards();
 }
 
@@ -567,6 +583,47 @@ find("profile-form").addEventListener("submit", event => {
     : "Der Browser konnte das Profil nicht dauerhaft speichern. Du kannst eine Sicherung speichern.";
 });
 
+function resetEntry() {
+  editingEntry = null;
+  find("entry-form").reset();
+  find("entry-when").value = localMinute();
+  find("entry-cancel").hidden = true;
+  find("entry-remove").hidden = true;
+  find("entry-save").textContent = "Eintrag hinzufügen";
+}
+function editEntry(entry) {
+  editingEntry = entry.id;
+  find("entry-when").value = entry.when;
+  find("entry-purpose").value = entry.purpose;
+  find("entry-points").value = entry.points;
+  find("entry-save").textContent = "Änderung speichern";
+  find("entry-cancel").hidden = false;
+  find("entry-remove").hidden = false;
+  find("entry-purpose").focus();
+}
+function submitEntry(deleted = false) {
+  const id = editingEntry || crypto.randomUUID();
+  const previous = book.entries.get(id);
+  const row = { id, updated: Math.max(Date.now(), (previous?.updated || 0) + 1) };
+  try {
+    const saved = book.save([deleted ? { ...row, deleted } : { ...row, when: find("entry-when").value,
+      purpose: find("entry-purpose").value, points: Number(find("entry-points").value) }]);
+    resetEntry();
+    updateLeaveWarning();
+    refresh();
+    find("entry-status").textContent = saved ? "Punktebuch aktualisiert." : "Nur in diesem Tab gespeichert. Bitte über die Diskette sichern.";
+  } catch (error) { find("entry-status").textContent = error.message; }
+}
+find("entry-form").onsubmit = event => { event.preventDefault(); submitEntry(); };
+find("entry-purpose").addEventListener("change", event => {
+  if (event.target.value.trim().toLowerCase() === "anwesenheit") find("entry-points").value = 2;
+});
+find("entry-cancel").onclick = resetEntry;
+find("entry-remove").onclick = () => {
+  if (editingEntry && confirm("Diesen eigenen EP-Eintrag löschen?")) submitEntry(true);
+};
+resetEntry();
+
 function exportBackup() {
   syncProfile();
   try {
@@ -575,7 +632,7 @@ function exportBackup() {
     // The in-memory progress remains exportable when storage is unavailable.
   }
   const responses = Object.fromEntries(responseIds.map(id => [id, responseValue(id)]));
-  const data = JSON.stringify(backupFor(completed, profile, responses), null, 2);
+  const data = JSON.stringify({ ...backupFor(completed, profile, responses), epEntries: [...book.entries.values()] }, null, 2);
   const url = URL.createObjectURL(new Blob([data], { type: "application/json" }));
   const link = element("a");
   link.href = url;
@@ -593,7 +650,7 @@ find("backup-file").addEventListener("change", async event => {
   if (!file) return;
   openProfile();
   try {
-    if (file.size > 500000) throw new Error("Die Sicherungsdatei ist zu groß.");
+    if (file.size > 10000000) throw new Error("Die Sicherungsdatei ist zu groß.");
     let payload;
     try {
       payload = JSON.parse(await file.text());
@@ -601,6 +658,7 @@ find("backup-file").addEventListener("change", async event => {
       throw new Error("Die Datei enthält kein lesbares JSON.");
     }
     const entries = readBackup(payload);
+    const epEntries = readEntries(payload.epEntries);
     const imported = readProfile(payload.profile);
     const responses = readResponses(payload.responses);
     syncProfile();
@@ -617,10 +675,11 @@ find("backup-file").addEventListener("change", async event => {
     }
     for (const [id, answer] of responsesToSave) saveResponse(id, answer);
     restoreResponseFields();
-    const saved = saveProgress(entries) && !pendingProfile && pendingResponses.size === 0;
+    const savedBook = book.save(epEntries);
+    const saved = saveProgress(entries) && savedBook && !pendingProfile && pendingResponses.size === 0;
     refresh();
     find("backup-status").textContent = saved
-      ? "Sicherung geladen. Dein Lernstand, leere Profilfelder und leere Antwortfelder wurden ergänzt."
+      ? "Sicherung geladen. Dein Punktebuch, dein Lernstand, leere Profilfelder und leere Antwortfelder wurden ergänzt."
       : "Sicherung geladen. Der Browser konnte die Daten nicht vollständig speichern.";
   } catch (error) {
     find("backup-status").textContent = error.message;

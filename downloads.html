@@ -90,6 +90,20 @@
       <h3 id="profile-progress-title">Mein Lernstand</h3>
       <p id="balance"></p>
       <progress id="profile-progress" max="17" value="0" aria-label="Bestandene Aufgabenchecks"></progress>
+      <h3>Mein EP-Punktebuch</h3>
+      <p>Bestandene Aufgabenchecks bringen automatisch je 5 EP. Erfasse hier deine Anwesenheit, Zusatzjobs und weitere erledigte Aufgaben.</p>
+      <form id="entry-form">
+        <div class="profile-fields">
+          <label>Datum und Uhrzeit<input id="entry-when" type="datetime-local" required></label>
+          <label>Erfahrungspunkte<input id="entry-points" type="number" min="-10" max="5" step="1" required value="2"></label>
+          <label class="entry-purpose">Anlass oder Aufgabe<input id="entry-purpose" list="entry-presets" maxlength="160" required value="Anwesenheit" placeholder="z. B. Zusatzjob: Lagerliste geprüft"></label>
+        </div>
+        <datalist id="entry-presets"><option>Anwesenheit</option><option>Zusatzjob</option><option>Praxisaufgabe</option><option>Mitarbeit</option><option>Präsentation</option><option>Projektarbeit</option></datalist>
+        <button id="entry-save" type="submit">Eintrag hinzufügen</button>
+        <button id="entry-remove" type="button" hidden>Eintrag löschen</button>
+        <button id="entry-cancel" type="button" hidden>Abbrechen</button>
+        <p id="entry-status" role="status"></p>
+      </form>
       <ul class="ledger" id="ledger"></ul>
       <p id="backup-status" role="status" tabindex="-1"></p>
     </section>
