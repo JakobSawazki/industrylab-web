@@ -1,3 +1,4 @@
+import { enableHighlighter, loadHighlights, readHighlights, storeHighlights } from "./highlights.mjs";
 import { lessonImageName, lessons, pointsPerLesson } from "./lessons.mjs";
 import { backupFor, completionPrefix, mergeProgress, profileStorageKey, readBackup, readProfile, readResponses, readStoredProgress, responseIds, responseLimit, responsePrefix, storageKey, totalPoints, writeStoredProgress } from "./progress.mjs";
 
@@ -639,7 +640,12 @@ function exportBackup() {
     // The in-memory progress remains exportable when storage is unavailable.
   }
   const responses = Object.fromEntries(responseIds.map(id => [id, responseValue(id)]));
-  const data = JSON.stringify({ ...backupFor(completed, profile, responses), epEntries: [...book.entries.values()] }, null, 2);
+  const highlights = {};
+  for (const { id } of lessons) {
+    const list = loadHighlights(id);
+    if (list.length) highlights[id] = list;
+  }
+  const data = JSON.stringify({ highlights, ...backupFor(completed, profile, responses), epEntries: [...book.entries.values()] }, null, 2);
   const url = URL.createObjectURL(new Blob([data], { type: "application/json" }));
   const link = element("a");
   link.href = url;
@@ -665,6 +671,7 @@ find("backup-file").addEventListener("change", async event => {
       throw new Error("Die Datei enthält kein lesbares JSON.");
     }
     const entries = readBackup(payload);
+    const highlights = readHighlights(payload.highlights);
     const epEntries = readEntries(payload.epEntries);
     const imported = readProfile(payload.profile);
     const responses = readResponses(payload.responses);
@@ -682,8 +689,15 @@ find("backup-file").addEventListener("change", async event => {
     }
     for (const [id, answer] of responsesToSave) saveResponse(id, answer);
     restoreResponseFields();
+    let marksSaved = true;
+    for (const [id, list] of Object.entries(highlights)) {
+      if (list.length && !loadHighlights(id).length) {
+        try { storeHighlights(id, list); }
+        catch { marksSaved = false; }
+      }
+    }
     const savedBook = book.save(epEntries);
-    const saved = saveProgress(entries) && savedBook && !pendingProfile && pendingResponses.size === 0;
+    const saved = saveProgress(entries) && marksSaved && savedBook && !pendingProfile && pendingResponses.size === 0;
     refresh();
     find("backup-status").textContent = saved
       ? "Sicherung geladen. Dein Punktebuch, dein Lernstand, leere Profilfelder und leere Antwortfelder wurden ergänzt."
@@ -719,7 +733,10 @@ refresh();
 followHash();
 if (lessonPage) {
   const lesson = lessonById.get(Number(route.get("nr")));
-  if (lesson) showLesson(lesson);
+  if (lesson) {
+    showLesson(lesson);
+    enableHighlighter(lessonPage, lesson.id);
+  }
   else find("lesson-unavailable").hidden = false;
 } else if (cards) {
   const lesson = lessonById.get(Number(route.get("aufgabe")));
