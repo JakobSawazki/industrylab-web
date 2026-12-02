@@ -8,8 +8,9 @@
       label: "Schriftfarbe",
       choices: {
         standard: { label: "Standard", light: ["#142b40"], dark: ["#eff6fc"] },
-        neutral: { label: "Neutral", light: ["#23272e", "#424951"], dark: ["#f5f5f4", "#c8cdd1"] },
-        warm: { label: "Warm", light: ["#3f2b20", "#554238"], dark: ["#fff1dc", "#e0cdbc"] }
+        neutral: { label: "Blau", light: ["#004d87", "#194f78"], dark: ["#89d6ff", "#a1ccef"] },
+        warm: { label: "Bernstein", light: ["#813d00", "#744519"], dark: ["#ffcc70", "#eec68b"] },
+        green: { label: "Grün", light: ["#005a36", "#225a44"], dark: ["#86efac", "#9ad9b0"] }
       },
       tokens: ["ink", "muted"]
     },
@@ -99,6 +100,9 @@
         else root.style.setProperty(property, choices[selected][mode][index]);
       });
     }
+    const textChoice = appearance[mode].text;
+    if (textChoice === "standard") root.style.removeProperty("--hero-ink");
+    else root.style.setProperty("--hero-ink", groups.text.choices[textChoice].dark[0]);
     document.getElementById("theme-toggle")?.setAttribute("aria-pressed", String(mode === "dark"));
   }
 
@@ -146,7 +150,10 @@
           const tile = document.createElement("span");
           const caption = document.createElement("span");
           caption.textContent = option.label;
-          if (group !== "size") {
+          if (group === "text") {
+            tile.className = "appearance-text-sample";
+            tile.style.color = option[mode][0];
+          } else if (group !== "size") {
             tile.className = "appearance-swatch";
             tile.style.setProperty("--swatch", option[mode][0]);
             caption.className = "sr-only";
