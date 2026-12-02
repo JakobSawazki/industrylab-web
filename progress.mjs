@@ -91,7 +91,7 @@ export function readProfile(data = {}) {
     return value.trim();
   }
 
-  return { studentCode: readField("studentCode"), className: readField("className") };
+  return { studentCode: readField("studentCode").toLocaleUpperCase("de-DE").slice(0, 24), className: readField("className") };
 }
 
 export function backupFor(completed, profile, responses) {

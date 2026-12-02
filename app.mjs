@@ -209,11 +209,26 @@ function drawCards() {
   cards.replaceChildren(...lessonCards);
 }
 
-function refresh() {
+function refreshProfileButton() {
   const manual = [...book.entries.values()].filter(row => !row.deleted);
   const points = totalPoints(completed) + manual.reduce((sum, row) => sum + row.points, 0);
-  find("top-points").textContent = points + " EP";
-  find("top-points").setAttribute("aria-label", "Lernprofil öffnen · " + points + " EP");
+  const button = find("top-points");
+  const parts = [profile.studentCode, profile.className].filter(Boolean);
+  const label = [...parts, points + " EP"].join(" · ");
+  button.title = label;
+  button.setAttribute("aria-label", "Lernprofil öffnen · " + label);
+  button.replaceChildren();
+  if (parts.length) {
+    const identity = element("span", "", "profile-badge-identity");
+    for (const part of parts) identity.append(element("span", part));
+    button.append(identity);
+  }
+  button.append(element("span", points + " EP"));
+  return points;
+}
+
+function refresh() {
+  const points = refreshProfileButton();
   find("profile-progress").max = lessons.length;
   find("profile-progress").value = completed.length;
   find("balance").textContent = points + " EP · " + completed.length + " von " + lessons.length + " Aufgabenchecks bestanden";
@@ -530,11 +545,16 @@ if (downloads) {
 const profileDialog = find("profile");
 const profileFields = { studentCode: find("student-code"), className: find("class-name") };
 
+profileFields.studentCode.addEventListener("blur", () => {
+  profileFields.studentCode.value = readProfile({ studentCode: profileFields.studentCode.value }).studentCode;
+});
+
 function applyProfile(nextProfile) {
   for (const [key, field] of Object.entries(profileFields)) {
     if (field.value === profile[key]) field.value = nextProfile[key];
   }
   profile = nextProfile;
+  refreshProfileButton();
 }
 
 function syncProfile() {
