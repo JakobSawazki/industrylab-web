@@ -572,15 +572,22 @@ function openProfile() {
 
 find("top-points").addEventListener("click", openProfile);
 find("open-progress").addEventListener("click", openProfile);
-find("close-profile").addEventListener("click", () => profileDialog.close());
-find("profile-form").addEventListener("submit", event => {
+function closeProfile() {
+  syncProfile();
+  const next = readProfile({
+    studentCode: profileFields.studentCode.value,
+    className: profileFields.className.value
+  });
+  const changed = next.studentCode !== profile.studentCode || next.className !== profile.className;
+  const saved = (!changed && !pendingProfile) || saveProfile(next);
+  profileDialog.close();
+  if (!saved) window.alert("Der Browser konnte dein Profil nur in diesem Tab behalten. Sichere es über das Disketten-Icon.");
+}
+
+find("close-profile").addEventListener("click", closeProfile);
+profileDialog.addEventListener("cancel", event => {
   event.preventDefault();
-  const nextProfile = readProfile(Object.fromEntries(new FormData(event.currentTarget)));
-  const saved = saveProfile(nextProfile);
-  for (const [key, field] of Object.entries(profileFields)) field.value = profile[key];
-  find("profile-status").textContent = saved
-    ? "Profil gespeichert."
-    : "Der Browser konnte das Profil nicht dauerhaft speichern. Du kannst eine Sicherung speichern.";
+  closeProfile();
 });
 
 function resetEntry() {

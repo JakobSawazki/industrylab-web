@@ -73,8 +73,8 @@
       <h2 id="profile-title">Dein Lernprofil</h2>
       <button id="close-profile" class="secondary dialog-close-icon" type="button" aria-label="Schließen" title="Schließen">×</button>
     </div>
-    <form id="profile-form">
-      <p>Dein Kürzel und deine Klasse sind freiwillig. Sie werden in diesem Browser und in deiner Sicherungsdatei gespeichert.</p>
+    <div>
+      <p>Dein Kürzel und deine Klasse sind freiwillig. Beim Schließen des Profils werden beide Angaben automatisch in diesem Browser gespeichert.</p>
       <div class="profile-fields">
         <label for="student-code">Schülerkürzel
           <input id="student-code" name="studentCode" type="text" maxlength="24" autocomplete="off" spellcheck="false" placeholder="z. B. A.MÜL">
@@ -83,9 +83,8 @@
           <input id="class-name" name="className" type="text" maxlength="24" autocomplete="off" spellcheck="false" placeholder="z. B. KI2">
         </label>
       </div>
-      <button type="submit">Profil speichern</button>
       <p id="profile-status" role="status"></p>
-    </form>
+    </div>
     <section class="profile-progress" aria-labelledby="profile-progress-title">
       <h3 id="profile-progress-title">Mein Lernstand</h3>
       <p id="balance"></p>
