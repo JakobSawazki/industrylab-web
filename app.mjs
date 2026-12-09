@@ -680,10 +680,48 @@ function exportBackup() {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+async function chooseBackup() {
+  if (typeof window.showOpenFilePicker !== "function") {
+    find("backup-file").click();
+    return;
+  }
+  let file;
+  try {
+    const [handle] = await window.showOpenFilePicker({
+      startIn: "downloads",
+      types: [{ description: "IndustryLab-Sicherung", accept: { "application/json": [".json"] } }],
+      multiple: false
+    });
+    file = await handle.getFile();
+  } catch (error) {
+    if (error.name === "AbortError") return;
+    if (error.name === "SecurityError" || error.name === "NotAllowedError") {
+      find("backup-file").click();
+      return;
+    }
+    openProfile();
+    find("backup-status").textContent = "Die Sicherungsdatei konnte nicht geöffnet werden.";
+    return;
+  }
+  await importBackup(file);
+}
+
 find("quick-export").addEventListener("click", exportBackup);
-find("quick-import").addEventListener("click", () => find("backup-file").click());
-find("backup-file").addEventListener("change", async event => {
+find("quick-import").addEventListener("click", chooseBackup);
+document.addEventListener("keydown", event => {
+  if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing || event.defaultPrevented) return;
+  const key = event.key.toLowerCase();
+  if (key !== "s" && key !== "o") return;
+  event.preventDefault();
+  if (!event.repeat) find(key === "s" ? "quick-export" : "quick-import").click();
+});
+find("backup-file").addEventListener("change", event => {
   const file = event.target.files[0];
+  event.target.value = "";
+  importBackup(file);
+});
+
+async function importBackup(file) {
   if (!file) return;
   openProfile();
   try {
@@ -729,10 +767,9 @@ find("backup-file").addEventListener("change", async event => {
   } catch (error) {
     find("backup-status").textContent = error.message;
   } finally {
-    event.target.value = "";
     find("backup-status").focus();
   }
-});
+}
 
 function followHash() {
   if (continueLink && location.hash === "#material") location.replace("./downloads.html");
