@@ -398,8 +398,12 @@ function showLesson(lesson) {
 
   const excel = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 14, 15, 17].includes(lesson.id);
   const workspace = find("lesson-workspace");
-  workspace.append(element("p", excel ? "Du arbeitest mit Excel und dieser Seite." : "Du arbeitest auf dieser Seite."));
+  const instruction = element("p", excel ? "Du arbeitest mit Excel und dieser Seite." : "Du arbeitest auf dieser Seite.");
+  workspace.append(instruction);
   if (excel) {
+    const chapter = String(lesson.id).padStart(2, "0");
+    instruction.append(" Speichere pro Kapitel eine Excel-Datei in deinem persönlichen Bereich im Ordner ",
+      element("strong", "Informatik"), ". Für Kapitel " + chapter + " heißt die Datei ", element("strong", chapter + ".xlsx"), ".");
     const help = element("details");
     help.append(
       element("summary", "Browser und Excel nebeneinander öffnen"),
