@@ -20,7 +20,7 @@ const route = new URLSearchParams(location.search);
 const requestedField = Number(route.get("lf"));
 let activeField = filters.some(([, field]) => field === requestedField) ? requestedField : 0;
 const book = pointsBook(() => localStorage);
-let editingEntry = null;
+
 let completed = [];
 let profile = readProfile();
 let pendingProfile = false;
@@ -230,7 +230,7 @@ function refreshProfileButton(manual = activePointEntries()) {
   return points;
 }
 
-function refresh() {
+function refresh(redrawLedger = true) {
   const manual = activePointEntries();
   const points = refreshProfileButton(manual);
   find("profile-progress").max = lessons.length;
@@ -247,24 +247,7 @@ function refresh() {
     continueLink.textContent = completed.length === 0 ? "Lernpfad starten ↗" : next ? "Weiterlernen ↗" : "Themen wiederholen ↗";
   }
 
-  const bookings = completed.map(entry => ({
-    when: localMinute(new Date(entry.at)), purpose: lessonById.get(entry.id).title, points: pointsPerLesson
-  })).concat(manual).sort((a, b) => b.when.localeCompare(a.when));
-  const rows = bookings.map(entry => {
-    const row = element("li");
-    const time = element("time", dateFormat.format(new Date(entry.when)));
-    time.dateTime = entry.when;
-    row.append(element("strong", entry.purpose), time, element("span", (entry.points > 0 ? "+" : "") + entry.points + " EP"));
-    if (entry.id) {
-      const button = element("button", "Bearbeiten");
-      button.type = "button";
-      button.setAttribute("aria-label", entry.purpose + " bearbeiten");
-      button.onclick = () => editEntry(entry);
-      row.append(button);
-    } else row.append(element("small", "Aufgabencheck"));
-    return row;
-  });
-  find("ledger").replaceChildren(...(rows.length ? rows : [element("li", "Dein Punktebuch ist noch leer.")]));
+  if (redrawLedger) drawLedger(manual);
   drawCards();
 }
 
@@ -592,12 +575,15 @@ function openProfile() {
   if (profileDialog.open) return;
   syncProfile();
   for (const [key, field] of Object.entries(profileFields)) field.value = profile[key];
+  drawLedger(activePointEntries());
   profileDialog.showModal();
 }
 
 find("top-points").addEventListener("click", openProfile);
 find("open-progress").addEventListener("click", openProfile);
 function closeProfile() {
+  const valid = saveEditedRows();
+  if (!valid) return;
   syncProfile();
   const next = readProfile({
     studentCode: profileFields.studentCode.value,
@@ -615,48 +601,137 @@ profileDialog.addEventListener("cancel", event => {
   closeProfile();
 });
 
-function resetEntry() {
-  editingEntry = null;
-  find("entry-form").reset();
-  find("entry-when").value = localMinute();
-  find("entry-cancel").hidden = true;
-  find("entry-remove").hidden = true;
-  find("entry-save").textContent = "Eintrag hinzufügen";
+function drawLedger(manual, selected = find("ledger").querySelector("input:checked")?.value) {
+  const ledger = find("ledger");
+  const dirtyRows = new Map([...ledger.querySelectorAll("tr[data-dirty]")].map(row => [row.dataset.id, row]));
+  const bookings = completed.map(entry => ({
+    when: localMinute(new Date(entry.at)), purpose: lessonById.get(entry.id).title, points: pointsPerLesson
+  })).concat(manual).sort((a, b) => b.when.localeCompare(a.when));
+  const rows = bookings.map(entry => {
+    if (dirtyRows.has(entry.id)) return dirtyRows.get(entry.id);
+    const row = element("tr");
+    const selection = row.insertCell();
+    const date = row.insertCell();
+    const purpose = row.insertCell();
+    const points = row.insertCell();
+    if (!entry.id) {
+      date.textContent = dateFormat.format(new Date(entry.when));
+      purpose.textContent = entry.purpose + " · Aufgabencheck";
+      points.textContent = "+" + entry.points;
+      return row;
+    }
+    row.dataset.id = entry.id;
+    const radio = element("input");
+    radio.type = "radio";
+    radio.name = "ledger-selection";
+    radio.value = entry.id;
+    radio.checked = entry.id === selected;
+    radio.setAttribute("aria-label", "Zeile auswählen · " + entry.purpose);
+    selection.append(radio);
+    const fields = [
+      [date, "when", "datetime-local", "Datum und Uhrzeit"],
+      [purpose, "purpose", "text", "Anlass oder Aufgabe"],
+      [points, "points", "number", "EP"]
+    ];
+    for (const [cell, key, type, label] of fields) {
+      const input = element("input");
+      input.type = type;
+      input.dataset.field = key;
+      input.value = entry[key];
+      input.setAttribute("aria-label", label);
+      cell.append(input);
+      if (key === "purpose") {
+        input.maxLength = 160;
+        input.setAttribute("list", "entry-presets");
+      }
+      if (key === "points") {
+        input.min = -10;
+        input.max = 5;
+        input.step = 1;
+      }
+    }
+    return row;
+  });
+  if (!rows.length) {
+    const row = element("tr");
+    const cell = row.insertCell();
+    cell.colSpan = 4;
+    cell.textContent = "Noch keine Einträge.";
+    rows.push(row);
+  }
+  ledger.replaceChildren(...rows);
+  updateRemoveButton();
 }
-function editEntry(entry) {
-  editingEntry = entry.id;
-  find("entry-when").value = entry.when;
-  find("entry-purpose").value = entry.purpose;
-  find("entry-points").value = entry.points;
-  find("entry-save").textContent = "Änderung speichern";
-  find("entry-cancel").hidden = false;
-  find("entry-remove").hidden = false;
-  find("entry-purpose").focus();
+
+function updateRemoveButton() {
+  find("entry-remove").disabled = !find("ledger").querySelector("input:checked");
 }
-function submitEntry(deleted = false) {
-  const id = editingEntry || crypto.randomUUID();
-  const previous = book.entries.get(id);
-  const row = { id, updated: Math.max(Date.now(), (previous?.updated || 0) + 1) };
+
+function saveBooking(values) {
+  const previous = book.entries.get(values.id);
+  const updated = Math.max(Date.now(), (previous?.updated || 0) + 1);
+  const saved = book.save([{ ...values, updated }]);
+  updateLeaveWarning();
+  find("entry-status").textContent = saved ? "" : "Nur in diesem Tab gespeichert. Bitte über die Diskette sichern.";
+}
+
+function saveEditedRow(row) {
+  const fields = Object.fromEntries([...row.querySelectorAll("[data-field]")].map(input => [input.dataset.field, input.value]));
   try {
-    const saved = book.save([deleted ? { ...row, deleted } : { ...row, when: find("entry-when").value,
-      purpose: find("entry-purpose").value, points: Number(find("entry-points").value) }]);
-    resetEntry();
-    updateLeaveWarning();
-    refresh();
-    find("entry-status").textContent = saved ? "Punktebuch aktualisiert." : "Nur in diesem Tab gespeichert. Bitte über die Diskette sichern.";
-  } catch (error) { find("entry-status").textContent = error.message; }
+    saveBooking({ id: row.dataset.id, ...fields, points: Number(fields.points) });
+    delete row.dataset.dirty;
+    row.querySelector("input[type=radio]").setAttribute("aria-label", "Zeile auswählen · " + fields.purpose);
+    refresh(false);
+    return true;
+  } catch (error) {
+    find("entry-status").textContent = error.message;
+    return false;
+  }
 }
-find("entry-form").onsubmit = event => { event.preventDefault(); submitEntry(); };
-find("entry-purpose").addEventListener("change", event => {
-  if (event.target.value.trim().toLowerCase() === "anwesenheit") find("entry-points").value = 2;
+
+function saveEditedRows() {
+  let valid = true;
+  for (const row of find("ledger").querySelectorAll("tr[data-dirty]")) valid = saveEditedRow(row) && valid;
+  return valid;
+}
+
+const ledger = find("ledger");
+ledger.addEventListener("focusin", event => {
+  const radio = event.target.closest("tr")?.querySelector("input[type=radio]");
+  if (radio) radio.checked = true;
+  updateRemoveButton();
 });
-find("entry-cancel").onclick = resetEntry;
-find("entry-remove").onclick = () => {
-  if (editingEntry && confirm("Diesen eigenen EP-Eintrag löschen?")) submitEntry(true);
+ledger.addEventListener("input", event => {
+  if (event.target.dataset.field) event.target.closest("tr").dataset.dirty = "";
+});
+ledger.addEventListener("change", event => {
+  const row = event.target.closest("tr");
+  if (row?.hasAttribute("data-dirty")) {
+    if (event.target.dataset.field === "purpose" && event.target.value.trim().toLowerCase() === "anwesenheit") {
+      row.querySelector('[data-field="points"]').value = 2;
+    }
+    saveEditedRow(row);
+  }
+  updateRemoveButton();
+});
+find("entry-add").onclick = () => {
+  if (!saveEditedRows()) return;
+  const id = crypto.randomUUID();
+  saveBooking({ id, when: localMinute(), purpose: "Anwesenheit", points: 2 });
+  refresh(false);
+  drawLedger(activePointEntries(), id);
+  ledger.querySelector('[data-id="' + id + '"] [data-field="purpose"]').select();
 };
-resetEntry();
+find("entry-remove").onclick = () => {
+  const selected = ledger.querySelector("input:checked");
+  if (!selected || !confirm("Ausgewählte EP-Zeile löschen?")) return;
+  selected.closest("tr").removeAttribute("data-dirty");
+  saveBooking({ id: selected.value, deleted: true });
+  refresh();
+};
 
 function exportBackup() {
+  if (!saveEditedRows()) return;
   syncProfile();
   try {
     syncProgress();

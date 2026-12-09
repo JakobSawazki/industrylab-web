@@ -100,7 +100,7 @@
       <button id="close-profile" class="secondary dialog-close-icon" type="button" aria-label="Schließen" title="Schließen">×</button>
     </div>
     <div>
-      <p>Dein Kürzel und deine Klasse sind freiwillig. Beim Schließen des Profils werden beide Angaben automatisch in diesem Browser gespeichert.</p>
+      <p>Freiwillig · Änderungen werden automatisch gespeichert.</p>
       <div class="profile-fields">
         <label for="student-code">Schülerkürzel
           <input id="student-code" name="studentCode" type="text" maxlength="24" autocomplete="off" spellcheck="false" placeholder="z. B. A.MÜL">
@@ -115,21 +115,20 @@
       <h3 id="profile-progress-title">Mein Lernstand</h3>
       <p id="balance"></p>
       <progress id="profile-progress" max="17" value="0" aria-label="Bestandene Aufgabenchecks"></progress>
-      <h3>Mein EP-Punktebuch</h3>
-      <p>Bestandene Aufgabenchecks bringen automatisch je 5 EP. Erfasse hier deine Anwesenheit, Zusatzjobs und weitere erledigte Aufgaben.</p>
-      <form id="entry-form">
-        <div class="profile-fields">
-          <label>Datum und Uhrzeit<input id="entry-when" type="datetime-local" required></label>
-          <label>Erfahrungspunkte<input id="entry-points" type="number" min="-10" max="5" step="1" required value="2"></label>
-          <label class="entry-purpose">Anlass oder Aufgabe<input id="entry-purpose" list="entry-presets" maxlength="160" required value="Anwesenheit" placeholder="z. B. Zusatzjob: Lagerliste geprüft"></label>
-        </div>
-        <datalist id="entry-presets"><option>Anwesenheit</option><option>Zusatzjob</option><option>Praxisaufgabe</option><option>Mitarbeit</option><option>Präsentation</option><option>Projektarbeit</option></datalist>
-        <button id="entry-save" type="submit">Eintrag hinzufügen</button>
-        <button id="entry-remove" type="button" hidden>Eintrag löschen</button>
-        <button id="entry-cancel" type="button" hidden>Abbrechen</button>
-        <p id="entry-status" role="status"></p>
-      </form>
-      <ul class="ledger" id="ledger"></ul>
+      <h3 id="ledger-title">Mein EP-Punktebuch</h3>
+      <div class="ledger-scroll">
+        <table class="ledger" aria-labelledby="ledger-title">
+          <colgroup><col class="ledger-select"><col class="ledger-date"><col><col class="ledger-points"></colgroup>
+          <thead><tr><th scope="col"><span class="sr-only">Auswahl</span></th><th scope="col">Datum und Uhrzeit</th><th scope="col">Anlass oder Aufgabe</th><th scope="col">EP</th></tr></thead>
+          <tbody id="ledger"></tbody>
+        </table>
+      </div>
+      <datalist id="entry-presets"><option>Anwesenheit</option><option>Zusatzjob</option><option>Praxisaufgabe</option><option>Mitarbeit</option><option>Präsentation</option><option>Projektarbeit</option></datalist>
+      <div class="ledger-actions">
+        <button id="entry-add" type="button" aria-label="Zeile hinzufügen" title="Zeile hinzufügen">+</button>
+        <button id="entry-remove" type="button" aria-label="Ausgewählte Zeile löschen" title="Ausgewählte Zeile löschen" disabled>−</button>
+      </div>
+      <p id="entry-status" role="status"></p>
       <p id="backup-status" role="status" tabindex="-1"></p>
     </section>
   </dialog>
