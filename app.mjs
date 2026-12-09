@@ -209,8 +209,11 @@ function drawCards() {
   cards.replaceChildren(...lessonCards);
 }
 
-function refreshProfileButton() {
-  const manual = [...book.entries.values()].filter(row => !row.deleted);
+function activePointEntries() {
+  return [...book.entries.values()].filter(row => !row.deleted);
+}
+
+function refreshProfileButton(manual = activePointEntries()) {
   const points = totalPoints(completed) + manual.reduce((sum, row) => sum + row.points, 0);
   const button = find("top-points");
   const parts = [profile.studentCode, profile.className].filter(Boolean);
@@ -228,7 +231,8 @@ function refreshProfileButton() {
 }
 
 function refresh() {
-  const points = refreshProfileButton();
+  const manual = activePointEntries();
+  const points = refreshProfileButton(manual);
   find("profile-progress").max = lessons.length;
   find("profile-progress").value = completed.length;
   find("balance").textContent = points + " EP · " + completed.length + " von " + lessons.length + " Aufgabenchecks bestanden";
